@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tareas-ci-pvc
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: tareas-ci
+spec:
+  params:
+    - name: url
+      type: string
+  workspaces:
+    - name: shared
+  tasks:
+    - name: cleanup
+      taskRef: {name: cleanup}
+      workspaces: [{name: source, workspace: shared}]
+    - name: clone
+      runAfter: [cleanup]
+      taskRef: {name: clone}
+      params: [{name: url, value: "$(params.url)"}]
+      workspaces: [{name: source, workspace: shared}]
+    - name: jest-test
+      runAfter: [clone]
+      taskRef: {name: jest-test}
+      workspaces: [{name: source, workspace: shared}]
+    - name: build-deploy
+      runAfter: [jest-test]
+      taskRef: {name: build-deploy}
+      workspaces: [{name: source, workspace: shared}]

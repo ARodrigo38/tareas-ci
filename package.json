@@ -1,0 +1,8 @@
+{
+  "name": "tareas-ci",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {"start": "node server.js", "lint": "eslint *.js", "test": "jest --runInBand"},
+  "devDependencies": {"eslint": "8.52.0", "jest": "27.5.1"},
+  "eslintConfig": {"extends": "eslint:recommended", "env": {"node": true, "es2021": true, "jest": true}}
+}

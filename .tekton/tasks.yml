@@ -1,0 +1,80 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: cleanup
+spec:
+  workspaces:
+    - name: source
+  steps:
+    - name: cleanup
+      image: alpine:3.21
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/bin/sh
+        set -eu
+        rm -rf ./repo
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clone
+spec:
+  params:
+    - name: url
+      type: string
+  workspaces:
+    - name: source
+  steps:
+    - name: clone
+      image: alpine/git:latest
+      workingDir: $(workspaces.source.path)
+      command: [git]
+      args: [clone, --depth=1, --branch=main, "--", "$(params.url)", repo]
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: jest-test
+spec:
+  workspaces:
+    - name: source
+  steps:
+    - name: eslint
+      image: node:24-alpine
+      workingDir: $(workspaces.source.path)/repo
+      script: |
+        #!/bin/sh
+        set -eu
+        npm ci --cache /tmp/npm
+        npm run lint
+    - name: jest-test
+      image: node:24-alpine
+      workingDir: $(workspaces.source.path)/repo
+      script: |
+        #!/bin/sh
+        set -eu
+        npm test
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: build-deploy
+spec:
+  workspaces:
+    - name: source
+  steps:
+    - name: build-deploy
+      image: quay.io/openshift/origin-cli:latest
+      workingDir: $(workspaces.source.path)/repo
+      script: |
+        #!/bin/sh
+        set -eu
+        mkdir /tmp/context
+        cp Dockerfile server.js /tmp/context/
+        oc start-build tareas-ci --from-dir=/tmp/context --follow --wait
+        digest=$(oc get istag tareas-ci:latest -o jsonpath='{.image.metadata.name}')
+        test -n "$digest"
+        image="image-registry.openshift-image-registry.svc:5000/$(context.taskRun.namespace)/tareas-ci@$digest"
+        oc create deployment tareas-ci --image="$image" --port=8080 --dry-run=client -o yaml | oc apply -f -
+        oc rollout status deployment/tareas-ci --timeout=180s
+        oc logs deployment/tareas-ci
